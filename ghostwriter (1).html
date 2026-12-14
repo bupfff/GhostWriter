@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghostwriter: reads what you write from your hand</title>
+<style>
+  :root{
+    --bg:#0c0d10; --panel:#14161b; --line:#23262e; --text:#e9eaee; --mute:#8b90a0;
+    --accent:#7cf2c4; --warn:#ffb86b; --paper:#f5f0e6; --bad:#ff7a7a; --r:14px;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);
+    font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  button,select,input{font:inherit;color:inherit}
+  header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:baseline;gap:10px;font-weight:650;font-size:17px;letter-spacing:.2px;margin-right:auto}
+  .brand small{font-weight:400;color:var(--mute);font-size:12.5px}
+  .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent);align-self:center}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{background:#1c1f26;border:1px solid #2c3039;border-radius:9px;padding:7px 12px;cursor:pointer;transition:background .15s,border-color .15s}
+  button:hover{background:#242833;border-color:#3a3f4b}
+  button.primary{background:var(--accent);color:#06261b;border-color:transparent;font-weight:600}
+  button.primary:hover{filter:brightness(1.08)}
+  button:disabled{opacity:.45;cursor:default}
+  select{background:#1c1f26;border:1px solid #2c3039;border-radius:9px;padding:7px 8px;max-width:190px}
+  .tog{display:flex;align-items:center;gap:6px;color:var(--mute);user-select:none;cursor:pointer}
+  .tog input{accent-color:var(--accent)}
+  main{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px 18px 24px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;min-height:0}
+  .ph{display:flex;justify-content:space-between;align-items:center;padding:9px 13px;border-bottom:1px solid var(--line);color:var(--mute);font-size:12.5px;text-transform:uppercase;letter-spacing:.8px}
+  .stat{text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
+  .stage{position:relative;aspect-ratio:16/9;background:#07080a}
+  #camInner{position:absolute;inset:0}
+  #camInner.mirror{transform:scaleX(-1)}
+  #video,#overlay{position:absolute;inset:0;width:100%;height:100%}
+  #video{object-fit:fill}
+  .camHint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(12,13,16,.85);border:1px solid #3a3020;color:var(--warn);
+    padding:6px 12px;border-radius:99px;font-size:12.5px;white-space:nowrap;pointer-events:none}
+  .empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;color:var(--mute)}
+  .empty p{max-width:400px;margin:0}
+  #paper{position:absolute;inset:0;width:100%;height:100%}
+  .banner{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(20,22,27,.94);border:1px solid #333845;border-radius:11px;padding:11px 14px;color:var(--text);font-size:13.5px}
+  .banner b{color:var(--accent)}
+  .banner .row{display:flex;gap:8px;margin-top:9px}
+  .reveal{grid-column:1/-1;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;text-align:center;position:relative;overflow:hidden}
+  .reveal .label{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:1.4px}
+  .reveal .text{font-size:clamp(34px,6vw,72px);font-weight:700;letter-spacing:.5px;min-height:1.25em;line-height:1.25;margin-top:4px;
+    font-family:ui-serif,Georgia,"Times New Roman",serif}
+  .reveal .text.lit{color:var(--accent);text-shadow:0 0 28px rgba(124,242,196,.35)}
+  .reveal .text.cal{color:var(--warn)}
+  .reveal .sub{color:var(--mute);font-size:13px;min-height:1.4em}
+  .calbar{display:flex;gap:8px;justify-content:center;margin-top:10px}
+  .steps{display:flex;gap:6px;justify-content:center;margin-top:8px}
+  .steps i{width:26px;height:4px;border-radius:2px;background:#2a2e38}
+  .steps i.on{background:var(--warn)}
+  .steps i.done{background:var(--accent)}
+  .lower{grid-column:1/-1;display:grid;grid-template-columns:1.3fr 1fr;gap:14px}
+  details{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+  details+details{margin-top:14px}
+  summary{cursor:pointer;padding:11px 14px;color:var(--mute);font-size:12.5px;text-transform:uppercase;letter-spacing:.8px;list-style:none}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:"▸ ";color:#555b69}
+  details[open] summary::before{content:"▾ "}
+  .dbody{padding:4px 14px 14px}
+  .hist{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto}
+  .hitem{display:grid;grid-template-columns:120px 1fr auto;gap:12px;align-items:center;background:#101217;border:1px solid var(--line);border-radius:10px;padding:8px}
+  .hitem img{width:120px;height:48px;object-fit:contain;background:#fff;border-radius:6px}
+  .hitem .pred{font-weight:600}
+  .hitem .meta{color:var(--mute);font-size:12px}
+  .hitem input{width:100%;background:#0b0c0f;border:1px solid #2c3039;border-radius:7px;padding:5px 8px;margin-top:4px}
+  .badge{font-size:12px;padding:3px 8px;border-radius:99px;background:#1d2029;color:var(--mute);white-space:nowrap}
+  .badge.good{background:rgba(124,242,196,.15);color:var(--accent)}
+  .badge.bad{background:rgba(255,122,122,.14);color:var(--bad)}
+  .summary{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;color:var(--mute);flex-wrap:wrap}
+  .grid2{display:grid;grid-template-columns:auto 1fr auto;gap:8px 12px;align-items:center}
+  .grid2 label{color:var(--mute)}
+  .grid2 input[type=range]{width:100%;accent-color:var(--accent)}
+  .grid2 output{font-variant-numeric:tabular-nums;color:var(--text);min-width:46px;text-align:right}
+  textarea,.field{width:100%;background:#0b0c0f;border:1px solid #2c3039;border-radius:9px;padding:8px;color:var(--text);font:inherit}
+  textarea{min-height:64px;resize:vertical}
+  .hint{color:var(--mute);font-size:12.5px;margin:6px 0 0}
+  kbd{background:#1c1f26;border:1px solid #2c3039;border-bottom-width:2px;border-radius:5px;padding:0 5px;font-size:11.5px}
+  .progress{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);width:0;transition:width .2s}
+  body.show header .controls{display:none}
+  body.show .lower{display:none}
+  body.show .reveal{padding:28px}
+  body.show .reveal .text{font-size:clamp(48px,9vw,120px)}
+  .exitHint{display:none;color:var(--mute);font-size:12px}
+  body.show .exitHint{display:block}
+  @media (max-width:900px){main{grid-template-columns:1fr}.lower{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span>Ghostwriter<small>reads what you write without seeing the paper</small></div>
+  <div class="exitHint">Press <kbd>S</kbd> to leave show mode</div>
+  <div class="controls">
+    <button id="btnStart" class="primary">Start camera</button>
+    <select id="camSelect" title="Camera" hidden></select>
+    <button id="btnCalib" disabled title="K">Calibrate</button>
+    <button id="btnRead" disabled title="Space">Read now</button>
+    <button id="btnClear" title="C">Clear</button>
+    <label class="tog"><input type="checkbox" id="chkAuto" checked>Auto-read</label>
+    <label class="tog"><input type="checkbox" id="chkMirror">Mirror view</label>
+    <label class="tog"><input type="checkbox" id="chkDebug" checked>Tracking overlay</label>
+    <button id="btnShow" title="S">Show mode</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="ph"><span>Camera</span><span class="stat" id="camStat">off</span></div>
+    <div class="stage" id="camStage">
+      <div id="camInner">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+      </div>
+      <div class="camHint" id="camHint" hidden></div>
+      <div class="empty" id="camEmpty">
+        <p>Tilt your laptop screen or webcam down so it sees your <b>writing hand and fingertips</b>, but not the paper.</p>
+        <button class="primary" id="btnStart2">Start camera</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="ph"><span>Reconstructed ink</span><span class="stat" id="paperStat"></span></div>
+    <div class="stage">
+      <canvas id="paper"></canvas>
+      <div class="banner" id="banner" hidden></div>
+    </div>
+  </section>
+
+  <section class="reveal">
+    <div class="label" id="revealLabel">It thinks you wrote</div>
+    <div class="text" id="revealText">&nbsp;</div>
+    <div class="sub" id="revealSub">Write a word, then pause.</div>
+    <div class="steps" id="calSteps" hidden></div>
+    <div class="calbar" id="calBar" hidden>
+      <button id="calRestart">Start over</button>
+      <button id="calCancel">Cancel</button>
+    </div>
+    <div class="progress" id="progress"></div>
+  </section>
+
+  <div class="lower">
+    <div>
+      <details open>
+        <summary>Session &amp; accuracy</summary>
+        <div class="dbody">
+          <div class="summary">
+            <span id="accSummary">No samples yet.</span>
+            <span style="display:flex;gap:8px">
+              <button id="btnExport">Export JSON</button>
+              <button id="btnClearHist">Clear</button>
+            </span>
+          </div>
+          <div class="hist" id="hist"></div>
+        </div>
+      </details>
+    </div>
+    <div>
+      <details open>
+        <summary>Guess list (optional)</summary>
+        <div class="dbody">
+          <textarea id="words" placeholder="e.g. apple, banana, cherry, Gabe, hello"></textarea>
+          <p class="hint">If you list words here, the reading snaps to the closest one. Good for a party trick: "write any name from this list."</p>
+        </div>
+      </details>
+      <details>
+        <summary>AI reader (optional)</summary>
+        <div class="dbody">
+          <label class="tog"><input type="checkbox" id="chkCloud">Read with Claude through my Vercel function</label>
+          <input class="field" id="cloudUrl" style="margin-top:8px" placeholder="/api/read">
+          <p class="hint">Deploy <code>api/read.js</code> next to this page and set <code>ANTHROPIC_API_KEY</code> in Vercel. Much better at reading messy, connected traces than the built-in model, which stays as the fallback.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Tuning</summary>
+        <div class="dbody grid2" id="tuning"></div>
+        <div class="dbody"><p class="hint">Speeds are in hand-lengths per second. <kbd>Space</kbd> read now · <kbd>C</kbd> clear · <kbd>K</kbd> calibrate · <kbd>S</kbd> show mode · <kbd>D</kbd> overlay</p></div>
+      </details>
+    </div>
+  </div>
+</main>
+
+<script type="module">
+// ==CORE-START==
+// Pure math, no DOM. Unit-tested separately.
+const Core = (() => {
+  const LEVELS = 3;
+  const HALF = 6, WN = (2 * HALF + 1) ** 2;
+  const bufIx = new Float32Array(WN), bufIy = new Float32Array(WN), bufI0 = new Float32Array(WN);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  // An image lives in "u-space" (source pixels × scale). ox/oy = where this crop starts in u-space at its level.
+  const makeImg = (data, w, h, ox, oy) => ({ data, w, h, ox, oy });
+
+  function grayFromRGBA(rgba, w, h) {
+    const out = new Float32Array(w * h);
+    for (let i = 0, j = 0; i < out.length; i++, j += 4) out[i] = 0.299 * rgba[j] + 0.587 * rgba[j + 1] + 0.114 * rgba[j + 2];
+    return out;
+  }
+
+  function downsample(img) {
+    const w = img.w >> 1, h = img.h >> 1, s = img.data, W = img.w, out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const r0 = 2 * y * W, r1 = r0 + W;
+      for (let x = 0; x < w; x++) { const c = 2 * x; out[y * w + x] = 0.25 * (s[r0 + c] + s[r0 + c + 1] + s[r1 + c] + s[r1 + c + 1]); }
+    }
+    return makeImg(out, w, h, img.ox / 2, img.oy / 2);
+  }
+
+  function buildPyramid(gray, w, h, ox, oy, levels = LEVELS) {
+    const pyr = [makeImg(gray, w, h, ox, oy)];
+    for (let l = 1; l < levels; l++) pyr.push(downsample(pyr[l - 1]));
+    return pyr;
+  }
+
+  function sample(img, X, Y) {
+    let x = X - img.ox, y = Y - img.oy;
+    const w = img.w, h = img.h, d = img.data;
+    if (x < 0) x = 0; else if (x > w - 1.001) x = w - 1.001;
+    if (y < 0) y = 0; else if (y > h - 1.001) y = h - 1.001;
+    const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = y0 * w + x0;
+    const a = d[i] + (d[i + 1] - d[i]) * fx;
+    const b = d[i + w] + (d[i + w + 1] - d[i + w]) * fx;
+    return a + (b - a) * fy;
+  }
+
+  function inside(img, X, Y, m) {
+    const x = X - img.ox, y = Y - img.oy;
+    return x >= m && y >= m && x <= img.w - 1 - m && y <= img.h - 1 - m;
+  }
+
+  // Pyramidal Lucas–Kanade for one point. (gx0, gy0) = initial displacement guess at level 0.
+  function lkPoint(prevPyr, nextPyr, X, Y, gx0 = 0, gy0 = 0) {
+    const top = prevPyr.length - 1;
+    let gx = gx0 / (1 << top), gy = gy0 / (1 << top), usable = true;
+    for (let L = top; L >= 0; L--) {
+      const P = prevPyr[L], N = nextPyr[L], sc = 1 / (1 << L), px = X * sc, py = Y * sc;
+      let gxx = 0, gxy = 0, gyy = 0, k = 0;
+      for (let oy = -HALF; oy <= HALF; oy++) for (let ox = -HALF; ox <= HALF; ox++) {
+        const x = px + ox, y = py + oy;
+        const ix = 0.5 * (sample(P, x + 1, y) - sample(P, x - 1, y));
+        const iy = 0.5 * (sample(P, x, y + 1) - sample(P, x, y - 1));
+        bufIx[k] = ix; bufIy[k] = iy; bufI0[k] = sample(P, x, y); k++;
+        gxx += ix * ix; gxy += ix * iy; gyy += iy * iy;
+      }
+      const det = gxx * gyy - gxy * gxy;
+      const minEig = 0.5 * (gxx + gyy - Math.sqrt((gxx - gyy) ** 2 + 4 * gxy * gxy)) / WN;
+      let dx = 0, dy = 0;
+      if (minEig > 1e-3 && det > 1e-9) {
+        for (let it = 0; it < 15; it++) {
+          let bx = 0, by = 0; k = 0;
+          const qx = px + gx + dx, qy = py + gy + dy;
+          for (let oy = -HALF; oy <= HALF; oy++) for (let ox = -HALF; ox <= HALF; ox++) {
+            const diff = bufI0[k] - sample(N, qx + ox, qy + oy);
+            bx += diff * bufIx[k]; by += diff * bufIy[k]; k++;
+          }
+          const ex = (gyy * bx - gxy * by) / det, ey = (gxx * by - gxy * bx) / det;
+          dx += ex; dy += ey;
+          if (ex * ex + ey * ey < 1e-4) break;
+        }
+      } else if (L === 0) usable = false;
+      if (L > 0) { gx = 2 * (gx + dx); gy = 2 * (gy + dy); } else { gx += dx; gy += dy; }
+    }
+    let err = 0, k = 0;
+    const N0 = nextPyr[0];
+    for (let oy = -HALF; oy <= HALF; oy++) for (let ox = -HALF; ox <= HALF; ox++) {
+      err += Math.abs(bufI0[k++] - sample(N0, X + gx + ox, Y + gy + oy));
+    }
+    return { x: X + gx, y: Y + gy, ok: usable && Number.isFinite(gx) && Number.isFinite(gy), err: err / WN };
+  }
+
+  // Track points forward, verify backward. Returns surviving pairs.
+  function trackPoints(prevPyr, nextPyr, pts, gx = 0, gy = 0, opt = {}) {
+    const fbMax = opt.fbMax ?? 0.8, errMax = opt.errMax ?? 20, m = HALF + 2, out = [];
+    for (const p of pts) {
+      const f = lkPoint(prevPyr, nextPyr, p.x, p.y, gx, gy);
+      if (!f.ok || f.err > errMax || !inside(nextPyr[0], f.x, f.y, m)) continue;
+      const b = lkPoint(nextPyr, prevPyr, f.x, f.y, p.x - f.x, p.y - f.y);
+      if (!b.ok || Math.hypot(b.x - p.x, b.y - p.y) > fbMax) continue;
+      out.push({ x0: p.x, y0: p.y, x: f.x, y: f.y });
+    }
+    return out;
+  }
+
+  // Shi–Tomasi corners inside a circle.
+  function goodFeatures(img, CX, CY, R, maxN = 40, minDist = 5) {
+    const cands = [], step = R > 24 ? 3 : 2, m = HALF + 3, h2 = 2;
+    for (let Y = Math.floor(CY - R); Y <= CY + R; Y += step) for (let X = Math.floor(CX - R); X <= CX + R; X += step) {
+      if ((X - CX) ** 2 + (Y - CY) ** 2 > R * R || !inside(img, X, Y, m)) continue;
+      let gxx = 0, gxy = 0, gyy = 0;
+      for (let oy = -h2; oy <= h2; oy++) for (let ox = -h2; ox <= h2; ox++) {
+        const ix = 0.5 * (sample(img, X + ox + 1, Y + oy) - sample(img, X + ox - 1, Y + oy));
+        const iy = 0.5 * (sample(img, X + ox, Y + oy + 1) - sample(img, X + ox, Y + oy - 1));
+        gxx += ix * ix; gxy += ix * iy; gyy += iy * iy;
+      }
+      const s = 0.5 * (gxx + gyy - Math.sqrt((gxx - gyy) ** 2 + 4 * gxy * gxy)) / 25;
+      cands.push({ x: X, y: Y, s });
+    }
+    if (!cands.length) return [];
+    cands.sort((a, b) => b.s - a.s);
+    const thr = Math.max(cands[0].s * 0.06, 1.5), out = [], md2 = minDist * minDist;
+    for (const c of cands) {
+      if (c.s < thr) break;
+      if (out.every(o => (o.x - c.x) ** 2 + (o.y - c.y) ** 2 >= md2)) out.push({ x: c.x, y: c.y });
+      if (out.length >= maxN) break;
+    }
+    return out;
+  }
+
+  function median(arr) {
+    if (!arr.length) return NaN;
+    const a = Float64Array.from(arr).sort(), n = a.length;
+    return n % 2 ? a[(n - 1) / 2] : 0.5 * (a[n / 2 - 1] + a[n / 2]);
+  }
+
+  function weightedMedian(vals, ws) {
+    const idx = vals.map((_, i) => i).sort((a, b) => vals[a] - vals[b]);
+    const tot = ws.reduce((a, b) => a + b, 0);
+    let acc = 0;
+    for (const i of idx) { acc += ws[i]; if (acc >= tot / 2) return vals[i]; }
+    return vals[idx[idx.length - 1]];
+  }
+
+  function quantile(arr, q) {
+    const a = Float64Array.from(arr).sort();
+    if (!a.length) return NaN;
+    return a[Math.min(a.length - 1, Math.max(0, Math.round(q * (a.length - 1))))];
+  }
+
+  class OneEuro {
+    constructor(minCutoff = 1, beta = 0.01, dCutoff = 1) { Object.assign(this, { minCutoff, beta, dCutoff }); this.reset(); }
+    reset() { this.x = null; this.dx = 0; this.t = null; }
+    static alpha(cut, dt) { const tau = 1 / (2 * Math.PI * cut); return 1 / (1 + tau / dt); }
+    filter(x, tMs) {
+      if (this.x === null) { this.x = x; this.t = tMs; return x; }
+      const dt = Math.max(1e-3, (tMs - this.t) / 1000); this.t = tMs;
+      this.dx += OneEuro.alpha(this.dCutoff, dt) * ((x - this.x) / dt - this.dx);
+      const cut = this.minCutoff + this.beta * Math.abs(this.dx);
+      this.x += OneEuro.alpha(cut, dt) * (x - this.x);
+      return this.x;
+    }
+  }
+
+  // Gaussian smoothing along the sample index (keeps t and endpoints).
+  function smoothTrace(pts, sigma = 1) {
+    const n = pts.length, r = Math.ceil(2 * sigma);
+    if (n < 3 || sigma <= 0) return pts.map(p => ({ ...p }));
+    const w = []; for (let k = -r; k <= r; k++) w.push(Math.exp(-(k * k) / (2 * sigma * sigma)));
+    return pts.map((p, i) => {
+      if (i === 0 || i === n - 1) return { ...p };
+      let sx = 0, sy = 0, sw = 0;
+      for (let k = -r; k <= r; k++) { const j = i + k; if (j < 0 || j >= n) continue; sx += pts[j].x * w[k + r]; sy += pts[j].y * w[k + r]; sw += w[k + r]; }
+      return { ...p, x: sx / sw, y: sy / sw };
+    });
+  }
+
+  // Shear that makes the downstrokes most vertical (classic deslant: sharpest column histogram).
+  function bestShear(pts) {
+    const ys = pts.map(p => p.y), h = Math.max(1e-6, quantile(ys, 0.95) - quantile(ys, 0.05));
+    const step = h / 30, R = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], L = Math.hypot(b.x - a.x, b.y - a.y), k = Math.ceil(L / step);
+      for (let j = 1; j <= k; j++) R.push({ x: a.x + (b.x - a.x) * j / k, y: a.y + (b.y - a.y) * j / k });
+    }
+    const bin = h / 25;
+    let best = 0, bestScore = -Infinity;
+    for (let sh = -0.8; sh <= 0.8001; sh += 0.05) {
+      const hist = new Map();
+      for (const r of R) { const key = Math.round((r.x + sh * r.y) / bin); hist.set(key, (hist.get(key) || 0) + 1); }
+      let sc = 0; for (const v of hist.values()) sc += v * v;
+      sc *= 1 - 0.15 * Math.abs(sh);
+      if (sc > bestScore) { bestScore = sc; best = Math.round(sh * 100) / 100; }
+    }
+    return best;
+  }
+
+  // Rotate the baseline level, then deslant. Returns new points (t and other fields kept).
+  function normalizeTrace(pts, o = {}) {
+    const n = pts.length;
+    if (n < 3) return { pts: pts.map(p => ({ ...p })), angle: 0, shear: 0 };
+    let mx = 0, my = 0;
+    for (const p of pts) { mx += p.x; my += p.y; }
+    mx /= n; my /= n;
+    let sxx = 0, sxy = 0;
+    for (const p of pts) { const dx = p.x - mx; sxx += dx * dx; sxy += dx * (p.y - my); }
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+    const w = quantile(xs, 0.95) - quantile(xs, 0.05), h = Math.max(1e-6, quantile(ys, 0.95) - quantile(ys, 0.05));
+    let ang = sxx > 0 ? Math.atan(sxy / sxx) : 0;
+    ang = clamp(ang * clamp((w / h - 1) / 2, 0, 1), -0.4, 0.4); // only trust the baseline on wide words
+    const c = Math.cos(-ang), s = Math.sin(-ang);
+    let out = pts.map(p => { const dx = p.x - mx, dy = p.y - my; return { ...p, x: mx + c * dx - s * dy, y: my + s * dx + c * dy }; });
+    const shear = o.deslant === false ? 0 : bestShear(out);
+    if (shear) out = out.map(p => ({ ...p, x: p.x + shear * (p.y - my) }));
+    return { pts: out, angle: ang, shear };
+  }
+
+  // Split a trace at speed valleys and around fast runs; flag fast, straight hops as probable pen lifts.
+  function segmentStrokes(tr, o = {}) {
+    const n = tr.length;
+    if (n < 6) return [{ i0: 0, i1: Math.max(0, n - 1), air: false }];
+    const v = new Float64Array(n);
+    for (let i = 1; i < n - 1; i++) {
+      v[i] = Math.hypot(tr[i + 1].x - tr[i - 1].x, tr[i + 1].y - tr[i - 1].y) / Math.max(1, tr[i + 1].t - tr[i - 1].t) * 1000;
+    }
+    v[0] = v[1]; v[n - 1] = v[n - 2];
+    const vs = new Float64Array(n);
+    for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { s += v[j]; c++; } vs[i] = s / c; }
+    const med = median(vs), k = o.win ?? 3, cuts = [0];
+    for (let i = k; i < n - k; i++) {
+      let isMin = true;
+      for (let j = i - k; j <= i + k; j++) if (vs[j] < vs[i]) { isMin = false; break; }
+      if (isMin && vs[i] < (o.valley ?? 0.6) * med && i - cuts[cuts.length - 1] >= k) cuts.push(i);
+    }
+    const fast = (o.speedK ?? 1.8) * med;
+    for (let i = 0; i < n; i++) {
+      if (vs[i] <= fast) continue;
+      let j = i; while (j + 1 < n && vs[j + 1] > fast) j++;
+      let lo = i; while (lo > 0 && vs[lo - 1] < vs[lo]) lo--;
+      let hi = j; while (hi < n - 1 && vs[hi + 1] < vs[hi]) hi++;
+      cuts.push(lo, hi);
+      i = j;
+    }
+    cuts.push(n - 1);
+    cuts.sort((x, y) => x - y);
+    for (let i = cuts.length - 1; i > 0; i--) if (cuts[i] - cuts[i - 1] < 2) cuts.splice(i === cuts.length - 1 ? i - 1 : i, 1);
+    if (cuts[0] !== 0) cuts.unshift(0);
+    if (cuts[cuts.length - 1] !== n - 1) cuts.push(n - 1);
+    const ys = tr.map(p => p.y), H = Math.max(1e-6, quantile(ys, 0.9) - quantile(ys, 0.1));
+    const segs = [];
+    for (let s = 0; s < cuts.length - 1; s++) {
+      const i0 = cuts[s], i1 = cuts[s + 1];
+      let len = 0, peak = 0;
+      for (let i = i0 + 1; i <= i1; i++) len += Math.hypot(tr[i].x - tr[i - 1].x, tr[i].y - tr[i - 1].y);
+      for (let i = i0; i <= i1; i++) peak = Math.max(peak, vs[i]);
+      const chord = Math.hypot(tr[i1].x - tr[i0].x, tr[i1].y - tr[i0].y);
+      segs.push({ i0, i1, len, chord, straight: len > 0 ? chord / len : 1, peak, air: false });
+    }
+    if (o.enabled !== false && segs.length > 1) {
+      for (const s of segs) {
+        s.air = s.straight > (o.straight ?? 0.93) && s.chord > (o.minLen ?? 0.35) * H && s.peak > (o.speedK ?? 1.8) * med;
+      }
+    }
+    return segs;
+  }
+
+  // Which way did the hand travel while writing? Slope of image-x over time, normalized by hand size.
+  function progressionSign(samples, key = "px") {
+    const n = samples.length;
+    if (n < 4) return 0;
+    let mt = 0, mx = 0;
+    for (const s of samples) { mt += s.t; mx += s[key]; }
+    mt /= n; mx /= n;
+    let num = 0, den = 0;
+    for (const s of samples) { num += (s.t - mt) * (s[key] - mx); den += (s.t - mt) ** 2; }
+    return den > 0 ? num / den : 0;
+  }
+
+  function levenshtein(a, b) {
+    const m = a.length, n = b.length;
+    if (!m) return n; if (!n) return m;
+    let prev = new Array(n + 1), cur = new Array(n + 1);
+    for (let j = 0; j <= n; j++) prev[j] = j;
+    for (let i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      [prev, cur] = [cur, prev];
+    }
+    return prev[n];
+  }
+
+  const normText = s => (s || "").toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, "").replace(/\s+/g, " ").trim();
+  const cer = (pred, truth) => levenshtein(normText(pred), normText(truth)) / Math.max(1, normText(truth).length);
+
+  function snapToList(text, list) {
+    const p = normText(text);
+    let best = null;
+    for (const w of list) {
+      const d = levenshtein(p, normText(w)) / Math.max(1, normText(w).length, p.length);
+      if (!best || d < best.d) best = { word: w, d };
+    }
+    return best;
+  }
+
+  return { LEVELS, HALF, clamp, grayFromRGBA, buildPyramid, sample, inside, lkPoint, trackPoints, goodFeatures, median, weightedMedian,
+    quantile, OneEuro, smoothTrace, bestShear, normalizeTrace, segmentStrokes, progressionSign, levenshtein, normText, cer, snapToList };
+})();
+// ==CORE-END==
+
+/* ---------------------------------------------------------------------------------------------
+   App
+--------------------------------------------------------------------------------------------- */
+const MP_VER = "1.4.0";
+const MP_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/vision_bundle.mjs`;
+const MP_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm`;
+const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+const TF_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
+const OCR_MODEL = "Xenova/trocr-small-handwritten";
+const CROP = 448;   // optical-flow crop size (u-space pixels), multiple of 8
+const CAL_WORDS = ["hello", "today"];
+// Laptop/webcam above the desk, facing you, tilted down at your hand:
+//   your rightward stroke moves left in the raw image (xs = -1);
+//   moving down the page (toward you) moves up in the image (ys = -1), squashed by perspective (ky).
+const DEFAULT_CAL = { xs: -1, ys: -1, ky: 1.3 };
+
+const $ = id => document.getElementById(id);
+const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
+const paper = $("paper"), pctx = paper.getContext("2d");
+const grayCanvas = document.createElement("canvas");
+grayCanvas.width = grayCanvas.height = CROP;
+const gctx = grayCanvas.getContext("2d", { willReadFrequently: true });
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("ghostwriter." + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("ghostwriter." + k, JSON.stringify(v)); } catch {} },
+};
+
+const TUNE_DEFAULTS = {
+  idleMs: 1000, startThr: 0.10, idleThr: 0.05, driftGain: 0.03, smooth: 1.2,
+  liftDetect: 1, liftStraight: 0.93, liftSpeedK: 1.8, deslant: 1,
+};
+const T = Object.assign({}, TUNE_DEFAULTS, store.get("tuning2", {}));
+const reader = Object.assign({ cloud: false, url: "/api/read" }, store.get("reader", {}));
+
+const S = {
+  running: false, landmarker: null, stream: null,
+  vw: 1280, vh: 720,
+  scale: 1, prevPyr: null, prevScale: 1, pts: [], seedAge: 0,
+  fx: new Core.OneEuro(1.2, 0.01), fy: new Core.OneEuro(1.2, 0.01),
+  A: null, Aprev: null, P: null, hs: 120, hand: null, lastHandT: 0, lastAnchorDelta: [0, 0],
+  cal: store.get("cal2", null) || { ...DEFAULT_CAL }, calibrated: !!store.get("cal2", null),
+  recent: [], state: "idle", cap: null,
+  view: { samples: [], segs: null, cam: null },
+  moveSince: 0, idleSince: 0,
+  calib: null,                     // { step, caps[], busy }
+  history: [], nextId: 1,
+  fps: 0, lastFrameT: 0, flowN: 0, hint: "", hintT: 0,
+  ocr: null, ocrLoading: null, ocrBusy: false,
+};
+const toPaper = (px, py, cal = S.cal) => [cal.xs * px, cal.ys * cal.ky * py];
+
+/* ----------------------------- camera + models ----------------------------- */
+async function loadLandmarker() {
+  const vision = await import(MP_URL);
+  const fileset = await vision.FilesetResolver.forVisionTasks(MP_WASM);
+  const opts = d => ({
+    baseOptions: { modelAssetPath: HAND_MODEL, delegate: d }, runningMode: "VIDEO", numHands: 1,
+    minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+  });
+  try { return await vision.HandLandmarker.createFromOptions(fileset, opts("GPU")); }
+  catch (e) { console.warn("GPU delegate failed, using CPU", e); return await vision.HandLandmarker.createFromOptions(fileset, opts("CPU")); }
+}
+
+async function startCamera(deviceId) {
+  if (S.stream) S.stream.getTracks().forEach(t => t.stop());
+  const constraints = { audio: false, video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } };
+  if (deviceId) constraints.video.deviceId = { exact: deviceId };
+  S.stream = await navigator.mediaDevices.getUserMedia(constraints);
+  video.srcObject = S.stream;
+  await video.play();
+  S.vw = video.videoWidth; S.vh = video.videoHeight;
+  overlay.width = S.vw; overlay.height = S.vh;
+  $("camStage").style.aspectRatio = `${S.vw}/${S.vh}`;
+  resetTracking();
+  await listCameras(S.stream.getVideoTracks()[0]?.getSettings().deviceId);
+}
+
+async function listCameras(activeId) {
+  const sel = $("camSelect");
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  sel.innerHTML = "";
+  devs.forEach((d, i) => { const o = document.createElement("option"); o.value = d.deviceId; o.textContent = d.label || `Camera ${i + 1}`; o.selected = d.deviceId === activeId; sel.appendChild(o); });
+  sel.hidden = devs.length < 2;
+}
+
+async function start() {
+  $("btnStart").disabled = $("btnStart2").disabled = true;
+  setSub("Loading hand tracker…");
+  try {
+    S.landmarker ??= await loadLandmarker();
+    await startCamera();
+  } catch (e) {
+    console.error(e);
+    setSub(e.name === "NotAllowedError" ? "Camera permission was blocked. Allow it in the address bar and try again." : "Couldn't start: " + e.message);
+    $("btnStart").disabled = $("btnStart2").disabled = false;
+    return;
+  }
+  $("camEmpty").hidden = true;
+  $("btnStart").textContent = "Restart camera"; $("btnStart").classList.remove("primary");
+  $("btnStart").disabled = false;
+  $("btnCalib").disabled = $("btnRead").disabled = false;
+  const first = !S.running;
+  S.running = true;
+  setSub("Write a word, then pause.");
+  if (!S.calibrated) showBanner(`<b>Quick calibration recommended.</b> You write two words and it works out how your camera sees the page (about 20 seconds).<div class="row"><button class="primary" id="bnCal">Calibrate</button><button id="bnLater">Use defaults</button></div>`);
+  $("bnCal")?.addEventListener("click", startCalibration);
+  $("bnLater")?.addEventListener("click", () => $("banner").hidden = true);
+  if (first) loop();
+  getOCR().catch(() => {}); // warm up the reader in the background
+}
+
+function loop() {
+  if (!S.running) return;
+  const tick = () => { try { processFrame(performance.now()); } catch (e) { console.error(e); } loop(); };
+  if ("requestVideoFrameCallback" in video) video.requestVideoFrameCallback(tick); else requestAnimationFrame(tick);
+}
+
+function resetTracking() {
+  S.prevPyr = null; S.pts = []; S.P = null; S.A = null; S.Aprev = null; S.fx.reset(); S.fy.reset(); S.recent = [];
+}
+
+/* ----------------------------- per-frame tracking ----------------------------- */
+// grip point: thumb tip + index tip (where the pen sits), with a little of the DIP joints for stability
+const GRIP = [[4, 0.4], [8, 0.45], [3, 0.075], [7, 0.075]];
+// optical-flow points are seeded only around these: fingertips and the pen right beside them
+const SEED_AT = [4, 8, 3, 7];
+
+function processFrame(now) {
+  if (video.readyState < 2) return;
+  const dtF = now - S.lastFrameT; S.lastFrameT = now;
+  if (dtF > 0 && dtF < 500) S.fps = S.fps * 0.9 + (1000 / dtF) * 0.1;
+
+  const res = S.landmarker.detectForVideo(video, now);
+  const lm = res.landmarks?.[0];
+
+  if (!lm) {
+    S.hand = null; S.pts = []; S.prevPyr = null;
+    if (S.state === "writing" && now - S.lastHandT > 400) finishCapture("hand-lost");
+    setHint(S.running ? "Show your writing hand to the camera." : "", now);
+    drawOverlay(); drawPaper(); updateStats();
+    return;
+  }
+  const reacquired = !S.hand, gapMs = now - S.lastHandT;
+  S.hand = lm; S.lastHandT = now;
+
+  let ax = 0, ay = 0;
+  for (const [i, w] of GRIP) { ax += lm[i].x * w; ay += lm[i].y * w; }
+  ax *= S.vw; ay *= S.vh;
+  const hsNow = Math.hypot((lm[0].x - lm[9].x) * S.vw, (lm[0].y - lm[9].y) * S.vh);
+  S.hs = S.hs * 0.9 + hsNow * 0.1;
+  const A = { x: S.fx.filter(ax, now), y: S.fy.filter(ay, now) };
+
+  if (S.scale === 1 && S.hs > 190) S.scale = 0.5; else if (S.scale === 0.5 && S.hs < 150) S.scale = 1;
+  const s = S.scale, span = CROP / s;
+  const sx = Math.round((A.x - span / 2) * s / 8) * 8 / s, sy = Math.round((A.y - span / 2) * s / 8) * 8 / s;
+  gctx.fillStyle = "#000"; gctx.fillRect(0, 0, CROP, CROP);
+  gctx.drawImage(video, sx, sy, span, span, 0, 0, CROP, CROP);
+  const gray = Core.grayFromRGBA(gctx.getImageData(0, 0, CROP, CROP).data, CROP, CROP);
+  const pyr = Core.buildPyramid(gray, CROP, CROP, sx * s, sy * s);
+
+  // fingertip positions in u-space, used to keep and weight flow points
+  const tips = SEED_AT.map(i => ({ x: lm[i].x * S.vw * s, y: lm[i].y * S.vh * s }));
+  const nearTip = p => Math.min(...tips.map(t => Math.hypot(p.x - t.x, p.y - t.y)));
+
+  let delta = null;
+  if (S.prevPyr && !reacquired && S.prevScale === s && S.pts.length) {
+    const [gx, gy] = S.lastAnchorDelta;
+    const tracked = Core.trackPoints(S.prevPyr, pyr, S.pts, gx * s, gy * s);
+    const R = 0.35 * S.hs * s;
+    const keep = tracked.filter(p => nearTip(p) < R);
+    if (keep.length >= 4) {
+      const sig = 0.2 * S.hs * s;
+      const ws = keep.map(p => Math.exp(-((nearTip(p) / sig) ** 2)));
+      delta = {
+        x: Core.weightedMedian(keep.map(p => p.x - p.x0), ws) / s,
+        y: Core.weightedMedian(keep.map(p => p.y - p.y0), ws) / s,
+      };
+    }
+    S.pts = keep.map(p => ({ x: p.x, y: p.y }));
+  }
+  S.flowN = S.pts.length;
+  if (S.pts.length < 10 || ++S.seedAge > 15) {
+    const r = Math.max(10, 0.16 * S.hs * s), seeds = [];
+    for (const t of tips) for (const p of Core.goodFeatures(pyr[0], t.x, t.y, r, 12, 4)) {
+      if (seeds.every(q => (q.x - p.x) ** 2 + (q.y - p.y) ** 2 >= 16)) seeds.push(p);
+    }
+    S.pts = seeds; S.seedAge = 0;
+  }
+  S.prevPyr = pyr; S.prevScale = s;
+
+  // fuse: flow for fine motion, MediaPipe pulls gently to stop drift
+  if (!S.P || (reacquired && gapMs > 400)) S.P = { x: A.x, y: A.y };
+  else if (!reacquired) {
+    const d = delta || { x: A.x - S.Aprev.x, y: A.y - S.Aprev.y };
+    S.P.x += d.x; S.P.y += d.y;
+    S.P.x += T.driftGain * (A.x - S.P.x); S.P.y += T.driftGain * (A.y - S.P.y);
+  }
+  S.lastAnchorDelta = S.Aprev && !reacquired ? [A.x - S.Aprev.x, A.y - S.Aprev.y] : [0, 0];
+  S.Aprev = A; S.A = A;
+
+  const [qx, qy] = toPaper(S.P.x, S.P.y);
+  const smp = {
+    t: now, x: qx, y: qy, px: S.P.x, py: S.P.y, ax: A.x, ay: A.y, nf: delta ? S.flowN : 0,
+    lm: lm.map(p => [+(p.x.toFixed(4)), +(p.y.toFixed(4)), +(p.z.toFixed(4))]),
+  };
+  S.recent.push(smp);
+  while (S.recent.length && now - S.recent[0].t > 600) S.recent.shift();
+
+  setHint(framingHint(lm), now);
+  updateCapture(smp, now);
+  drawOverlay(); drawPaper(); updateStats();
+}
+
+function framingHint(lm) {
+  const edge = p => p.x < 0.03 || p.x > 0.97 || p.y < 0.03 || p.y > 0.97;
+  if (edge(lm[4]) || edge(lm[8])) return "Keep your fingertips inside the frame.";
+  if (S.hs < 0.09 * Math.max(S.vw, S.vh)) return "Your hand is small in frame. Move closer or tilt the camera down.";
+  if (S.flowN < 6) return "Not much detail on the fingers. Add light or move closer.";
+  return "";
+}
+
+function setHint(text, now) {
+  // only change after it's been stable for a moment so it doesn't flicker
+  if (text === S.hint) { S.hintT = now; return; }
+  if (now - S.hintT < 700) return;
+  S.hint = text; S.hintT = now;
+  $("camHint").textContent = text; $("camHint").hidden = !text;
+}
+
+function speedNow(now) {
+  const r = S.recent;
+  if (r.length < 2) return 0;
+  const last = r[r.length - 1];
+  let ref = r[0];
+  for (let i = r.length - 1; i >= 0; i--) if (now - r[i].t >= 100) { ref = r[i]; break; }
+  const dt = (last.t - ref.t) / 1000;
+  return dt > 0 ? Math.hypot(last.px - ref.px, last.py - ref.py) / dt / S.hs : 0;
+}
+
+function updateCapture(smp, now) {
+  if (S.calib?.busy || S.ocrBusy) return;
+  const v = speedNow(now);
+  if (S.state !== "writing") {
+    if (v > T.startThr) { if (!S.moveSince) S.moveSince = now; } else S.moveSince = 0;
+    if (S.moveSince && now - S.moveSince > 100) beginCapture(now);
+    return;
+  }
+  S.cap.samples.push(smp);
+  S.view.samples = S.cap.samples;
+  if (v < T.idleThr) { if (!S.idleSince) S.idleSince = now; if (now - S.idleSince > T.idleMs) finishCapture("pause"); }
+  else S.idleSince = 0;
+}
+
+function beginCapture(now) {
+  S.state = "writing"; S.moveSince = 0; S.idleSince = 0;
+  S.cap = { t0: now, samples: S.recent.filter(p => now - p.t < 300) };
+  S.view = { samples: S.cap.samples, segs: null, cam: S.view.cam };
+  if (!S.calib) { $("revealText").classList.remove("lit"); setSub("Writing…"); }
+  else setSub("Writing… pause when you're done.");
+}
+
+function trimIdle(samples) {
+  const moving = i => {
+    const a = samples[Math.max(0, i - 2)], b = samples[Math.min(samples.length - 1, i + 2)];
+    const dt = (b.t - a.t) / 1000;
+    return dt > 0 && Math.hypot(b.px - a.px, b.py - a.py) / dt / S.hs > T.idleThr * 1.2;
+  };
+  let i0 = 0, i1 = samples.length - 1;
+  while (i1 > i0 && !moving(i1)) i1--;
+  while (i0 < i1 && !moving(i0)) i0++;
+  return samples.slice(Math.max(0, i0 - 1), i1 + 2);
+}
+
+function finishCapture(reason, forceRead = false) {
+  if (S.state !== "writing") return;
+  S.state = "done";
+  let raw = S.cap.samples;
+  if (reason === "hand-lost") raw = raw.filter(p => p.t < S.lastHandT - 250);
+  const samples = trimIdle(raw);
+  let path = 0;
+  for (let i = 1; i < samples.length; i++) path += Math.hypot(samples[i].px - samples[i - 1].px, samples[i].py - samples[i - 1].py);
+  const dur = samples.length ? samples[samples.length - 1].t - samples[0].t : 0;
+  if (samples.length < 8 || path < 0.35 * S.hs || dur < 250 || path > 8 * S.hs) {
+    S.state = "idle"; S.view.samples = []; S.view.segs = null;
+    if (S.calib) setSub("That didn't look like a word. Try again, then pause.");
+    else { setSub("Write a word, then pause."); if ($("revealText").textContent.trim()) $("revealText").classList.add("lit"); }
+    return;
+  }
+  if (S.calib) { handleCalCapture(samples); return; }
+  if ($("chkAuto").checked || forceRead) readNow(samples);
+  else { S.view.samples = samples; S.lastSamples = samples; setSub("Captured. Press Space to read it."); }
+}
+
+/* ----------------------------- calibration: write two known words ----------------------------- */
+function startCalibration() {
+  if (!S.running || S.calib?.busy) return;
+  $("banner").hidden = true;
+  S.calib = { step: 0, caps: [], busy: false };
+  S.state = "idle"; S.view.samples = []; S.view.segs = null; S.view.cam = null;
+  calPrompt();
+  getOCR().catch(() => {});
+}
+
+function calPrompt() {
+  const c = S.calib;
+  $("revealLabel").textContent = `Calibration · word ${c.step + 1} of ${CAL_WORDS.length}`;
+  setReveal(`write “${CAL_WORDS[c.step]}”`, false);
+  $("revealText").classList.add("cal");
+  setSub("Write it on your paper like you normally would, then pause.");
+  $("calBar").hidden = false;
+  const st = $("calSteps"); st.hidden = false;
+  st.innerHTML = CAL_WORDS.map((_, i) => `<i class="${i < c.step ? "done" : i === c.step ? "on" : ""}"></i>`).join("") + `<i class="${c.step >= CAL_WORDS.length ? "on" : ""}"></i>`;
+}
+
+function endCalibrationUI() {
+  S.calib = null;
+  $("calBar").hidden = true; $("calSteps").hidden = true;
+  $("revealLabel").textContent = "It thinks you wrote";
+  $("revealText").classList.remove("cal");
+}
+
+function handleCalCapture(samples) {
+  const c = S.calib;
+  c.caps.push(samples); c.step++;
+  S.view = { samples, segs: null, cam: S.view.cam };
+  if (c.step < CAL_WORDS.length) calPrompt(); else solveCalibration();
+}
+
+async function solveCalibration() {
+  const c = S.calib;
+  c.busy = true; $("calRestart").disabled = true;
+  $("calSteps").innerHTML = CAL_WORDS.map(() => `<i class="done"></i>`).join("") + `<i class="on"></i>`;
+  $("revealLabel").textContent = "Calibration · working it out";
+  setReveal("checking…", false); $("revealText").classList.add("cal");
+  try {
+    if (!S.ocr) setSub("Loading the handwriting model (first time only)…");
+    await getOCR();
+    // Left→right writing tells us which way image-x runs. Vote across both words.
+    const vote = c.caps.reduce((a, cap) => a + Math.sign(Core.progressionSign(cap)), 0);
+    const xs = vote > 0 ? 1 : vote < 0 ? -1 : S.cal.xs;
+    const tries = [];
+    let done = 0;
+    const total = 2 + 4;
+    const tryCal = async cal => {
+      let cost = 0; const reads = [];
+      for (let i = 0; i < c.caps.length; i++) {
+        const r = await readCandidates(c.caps[i], cal, { fast: true });
+        cost += Math.min(1, Core.cer(r.text, CAL_WORDS[i])) - 0.03 * r.conf; // conf is a mean log-prob (≤ 0)
+        reads.push(r.text);
+      }
+      done++; setSub(`Testing camera geometry… ${Math.round(100 * done / total)}%`);
+      $("progress").style.width = (100 * done / total) + "%";
+      const t = { cal, cost, reads }; tries.push(t); return t;
+    };
+    // up/down direction first, then how much perspective squashes it
+    const a = await tryCal({ xs, ys: -1, ky: 1.3 }), b = await tryCal({ xs, ys: 1, ky: 1.3 });
+    const ys = a.cost <= b.cost ? -1 : 1;
+    for (const ky of [0.75, 1.0, 1.75, 2.4]) await tryCal({ xs, ys, ky });
+    tries.sort((p, q) => p.cost - q.cost);
+    const best = tries[0];
+    S.cal = best.cal; S.calibrated = true; store.set("cal2", best.cal);
+    const hits = best.reads.filter((r, i) => Core.cer(r, CAL_WORDS[i]) === 0).length;
+    endCalibrationUI();
+    setReveal(hits === CAL_WORDS.length ? "calibrated ✓" : "calibrated", hits === CAL_WORDS.length);
+    setSub(hits === CAL_WORDS.length
+      ? `It read “${best.reads.join("” and “")}”. Write anything now.`
+      : `Best guess was “${best.reads.join("” and “")}”. Tracking is still noisy: try more light, bigger writing, or the camera a bit closer.`);
+  } catch (e) {
+    console.error(e);
+    endCalibrationUI();
+    setReveal(" ", false); setSub("Calibration failed: " + e.message);
+  } finally {
+    $("progress").style.width = "0"; $("calRestart").disabled = false;
+    S.state = "idle";
+  }
+}
+
+/* ----------------------------- recognition ----------------------------- */
+async function getOCR() {
+  if (S.ocr) return S.ocr;
+  S.ocrLoading ??= (async () => {
+    const TF = await import(TF_URL);
+    TF.env.allowLocalModels = false;
+    const files = {};
+    const p = await TF.pipeline("image-to-text", OCR_MODEL, {
+      dtype: "q8", device: "wasm",
+      progress_callback: d => {
+        if (d.status === "progress" && d.total) files[d.file] = [d.loaded, d.total];
+        const vals = Object.values(files), tot = vals.reduce((a, b) => a + b[1], 0), got = vals.reduce((a, b) => a + b[0], 0);
+        if (!S.calib?.busy) $("progress").style.width = tot && got < tot ? (100 * got / tot).toFixed(1) + "%" : "0";
+      },
+    });
+    S.RawImage = TF.RawImage;
+    S.ocr = p;
+    return p;
+  })();
+  try { return await S.ocrLoading; } catch (e) { S.ocrLoading = null; throw e; }
+}
+
+// Runs TrOCR and records how sure it was of each token (mean log-probability of the chosen tokens).
+async function ocrScored(canvas) {
+  const ocr = await getOCR();
+  const steps = [];
+  const record = (_ids, logits) => {
+    const d = logits.data, V = logits.dims.at(-1);
+    let m = -Infinity;
+    for (let i = 0; i < V; i++) if (d[i] > m) m = d[i];
+    let z = 0;
+    for (let i = 0; i < V; i++) { const e = Math.exp(d[i] - m); if (Number.isFinite(e)) z += e; }
+    steps.push(-Math.log(z));
+    return logits;
+  };
+  const out = await ocr(S.RawImage.fromCanvas(canvas), { max_new_tokens: 24, logits_processor: [record] });
+  const conf = steps.length ? steps.reduce((a, b) => a + b, 0) / steps.length : -10;
+  return { text: cleanText(out?.[0]?.generated_text), conf };
+}
+
+// Raw samples → paper coords → smooth → find pen lifts → level + deslant → render variants → best reading.
+async function readCandidates(samples, cal, { fast = false } = {}) {
+  const P = Core.smoothTrace(samples.map(s => { const [x, y] = toPaper(s.px, s.py, cal); return { t: s.t, x, y }; }), T.smooth);
+  const segs = Core.segmentStrokes(P, { enabled: !!T.liftDetect, straight: T.liftStraight, speedK: T.liftSpeedK });
+  const norm = Core.normalizeTrace(P, { deslant: !!T.deslant }).pts;
+  const anyAir = segs.some(s => s.air);
+  const modes = anyAir ? (fast ? [true] : [true, false]) : [false];
+  const variants = [];
+  for (const hide of modes) {
+    const canvas = renderForOCR(norm, segs, hide);
+    variants.push({ hide, canvas, ...(await ocrScored(canvas)) });
+  }
+  variants.sort((a, b) => b.conf - a.conf);
+  return { ...variants[0], variants, norm, segs };
+}
+
+function renderForOCR(pts, segs, hideAir) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  const Hc = 96, pad = 18, sc = Hc / Math.max(1e-6, y1 - y0, (x1 - x0) / 12);
+  const c = document.createElement("canvas");
+  c.height = Math.round(Hc + 2 * pad);
+  c.width = Math.max(c.height, Math.round((x1 - x0) * sc + 2 * pad));
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.strokeStyle = "#000"; ctx.lineCap = ctx.lineJoin = "round"; ctx.lineWidth = Math.max(2.5, Hc * 0.035);
+  const tx = p => [(p.x - x0) * sc + pad, (p.y - y0) * sc + pad + (Hc - (y1 - y0) * sc) / 2];
+  for (const run of segsToRuns(pts, segs, hideAir)) strokeSmooth(ctx, run.map(tx));
+  return c;
+}
+
+function segsToRuns(pts, segs, hideAir) {
+  if (!segs || !hideAir) return [pts];
+  const runs = []; let cur = null;
+  for (const s of segs) {
+    if (s.air) { cur = null; continue; }
+    const part = pts.slice(s.i0, s.i1 + 1);
+    if (cur) cur.push(...part.slice(1)); else { cur = part; runs.push(cur); }
+  }
+  return runs;
+}
+
+function strokeSmooth(ctx, P) {
+  if (P.length < 2) return;
+  ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]);
+  for (let i = 1; i < P.length - 1; i++) {
+    const mx = (P[i][0] + P[i + 1][0]) / 2, my = (P[i][1] + P[i + 1][1]) / 2;
+    ctx.quadraticCurveTo(P[i][0], P[i][1], mx, my);
+  }
+  ctx.lineTo(P[P.length - 1][0], P[P.length - 1][1]);
+  ctx.stroke();
+}
+
+function cleanText(t) {
+  t = (t || "").trim();
+  if (!t.includes(" ")) t = t.replace(/^["'`]+|["'`.,;:!]+$/g, "");
+  return t;
+}
+
+async function cloudRead(variants, words) {
+  const r = await fetch(reader.url || "/api/read", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      images: variants.slice(0, 2).map(v => v.canvas.toDataURL("image/png")),
+      hints: variants.map(v => v.text).filter(Boolean),
+      words: words.slice(0, 200),
+    }),
+  });
+  if (!r.ok) throw new Error(`AI reader returned ${r.status}`);
+  return r.json();
+}
+
+async function readNow(samples) {
+  if (S.state === "writing") { finishCapture("manual", true); return; }
+  if (S.calib) return;
+  samples ??= S.lastSamples;
+  if (!samples?.length || S.ocrBusy) return;
+  S.ocrBusy = true; S.lastSamples = samples;
+  const item = { id: S.nextId++, at: new Date().toISOString(), vw: S.vw, vh: S.vh, cal: { ...S.cal }, calibrated: S.calibrated,
+    samples, prediction: "", snapped: null, label: "", source: "local" };
+  const words = $("words").value.split(/[,\n]/).map(w => w.trim()).filter(Boolean);
+  try {
+    setSub(S.ocr ? "Reading…" : "Loading the handwriting model (first time only, ~60 MB)…");
+    startScramble();
+    const r = await readCandidates(samples, S.cal);
+    S.view = { samples: r.norm, segs: r.segs, cam: S.view.cam }; // show exactly what was read
+    item.thumb = r.canvas.toDataURL("image/png");
+    item.conf = r.conf;
+    let text = r.text, note = "";
+    if (reader.cloud) {
+      try {
+        setSub("Asking the AI reader…");
+        const c = await cloudRead(r.variants, words);
+        if (c?.text) { text = cleanText(c.text); item.source = "ai"; item.alternatives = c.alternatives; }
+      } catch (e) { console.warn(e); note = " (AI reader unavailable, used built-in)"; }
+    }
+    item.prediction = text;
+    if (words.length) {
+      const cands = [text, ...r.variants.map(v => v.text)].filter(Boolean);
+      let best = null;
+      for (const cand of cands) { const sn = Core.snapToList(cand, words); if (sn && (!best || sn.d < best.d)) best = sn; }
+      item.snapped = best?.word ?? null;
+      stopScramble(item.snapped || text || "?");
+      setSub(`raw reading “${text || "?"}” → closest listed word${best && best.d > 0.5 ? " (low confidence)" : ""}${note}`);
+    } else {
+      stopScramble(text || "?");
+      setSub((text ? "Write another word to go again." : "Couldn't make that out. Try writing bigger, then pause.") + note);
+    }
+  } catch (e) {
+    console.error(e);
+    stopScramble("");
+    setSub("Reader failed: " + e.message);
+  } finally {
+    S.ocrBusy = false; S.state = "idle";
+  }
+  if (item.prediction || item.snapped) { S.history.unshift(item); renderHistory(); }
+}
+
+/* ----------------------------- reveal effect ----------------------------- */
+let scrambleTimer = null;
+const GLYPHS = "abcdefghijklmnopqrstuvwxyz";
+function startScramble() {
+  const el = $("revealText"); el.classList.remove("lit");
+  clearInterval(scrambleTimer);
+  let n = 4;
+  scrambleTimer = setInterval(() => {
+    n = 3 + ((n + 1) % 5);
+    el.textContent = Array.from({ length: n }, () => GLYPHS[(Math.random() * 26) | 0]).join("");
+  }, 70);
+}
+function stopScramble(final) {
+  clearInterval(scrambleTimer);
+  const el = $("revealText");
+  if (!final) { el.textContent = " "; return; }
+  let i = 0;
+  scrambleTimer = setInterval(() => {
+    i++;
+    el.textContent = final.slice(0, i) + Array.from({ length: Math.max(0, final.length - i) }, () => GLYPHS[(Math.random() * 26) | 0]).join("");
+    if (i >= final.length) { clearInterval(scrambleTimer); el.classList.add("lit"); }
+  }, 55);
+}
+function setReveal(t, lit) { clearInterval(scrambleTimer); $("revealText").textContent = t || " "; $("revealText").classList.toggle("lit", !!lit); }
+function setSub(t) { $("revealSub").textContent = t; }
+function showBanner(html) { const b = $("banner"); b.innerHTML = html; b.hidden = false; }
+
+/* ----------------------------- drawing ----------------------------- */
+const CONN = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+function drawOverlay() {
+  octx.clearRect(0, 0, overlay.width, overlay.height);
+  if (!$("chkDebug").checked || !S.hand) return;
+  const lm = S.hand, k = S.vw / 1280;
+  octx.lineWidth = 2 * k; octx.strokeStyle = "rgba(255,255,255,.35)";
+  octx.beginPath();
+  for (const [a, b] of CONN) { octx.moveTo(lm[a].x * S.vw, lm[a].y * S.vh); octx.lineTo(lm[b].x * S.vw, lm[b].y * S.vh); }
+  octx.stroke();
+  octx.fillStyle = "rgba(255,184,107,.9)";
+  for (const p of S.pts) { octx.beginPath(); octx.arc(p.x / S.scale, p.y / S.scale, 2.2 * k, 0, 7); octx.fill(); }
+  const r = S.recent;
+  if (r.length > 1) {
+    octx.strokeStyle = "rgba(124,242,196,.95)"; octx.lineWidth = 3 * k; octx.lineCap = "round";
+    octx.beginPath(); octx.moveTo(r[0].px, r[0].py);
+    for (const p of r) octx.lineTo(p.px, p.py);
+    octx.stroke();
+  }
+  if (S.P) { octx.strokeStyle = "#7cf2c4"; octx.lineWidth = 2 * k; octx.beginPath(); octx.arc(S.P.x, S.P.y, 10 * k, 0, 7); octx.stroke(); }
+}
+
+function fitCanvas(c) {
+  const dpr = devicePixelRatio || 1, w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  return dpr;
+}
+
+function drawPaper() {
+  const dpr = fitCanvas(paper), W = paper.width, H = paper.height, ctx = pctx;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#f5f0e6"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "rgba(80,110,180,.13)"; ctx.lineWidth = dpr;
+  for (let y = 34 * dpr; y < H; y += 34 * dpr) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.strokeStyle = "rgba(220,90,90,.22)"; ctx.beginPath(); ctx.moveTo(56 * dpr, 0); ctx.lineTo(56 * dpr, H); ctx.stroke();
+
+  const sm = S.view.samples;
+  if (!sm || sm.length < 2) {
+    ctx.fillStyle = "rgba(29,36,51,.35)"; ctx.font = `${15 * dpr}px ui-sans-serif,system-ui`; ctx.textAlign = "center";
+    ctx.fillText(S.running ? (S.hand ? "Start writing…" : "Show your writing hand to the camera") : "Ink appears here as you write", W / 2, H / 2);
+    return;
+  }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of sm) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  const minSpan = 0.8 * S.hs;
+  const bw = Math.max(x1 - x0, minSpan), bh = Math.max(y1 - y0, minSpan * 0.45);
+  const target = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, sc: Math.min(W * 0.8 / bw, H * 0.7 / bh) };
+  const cam = S.view.cam ??= { ...target };
+  cam.cx += (target.cx - cam.cx) * 0.18; cam.cy += (target.cy - cam.cy) * 0.18; cam.sc += (target.sc - cam.sc) * 0.12;
+  const tx = p => [(p.x - cam.cx) * cam.sc + W / 2, (p.y - cam.cy) * cam.sc + H / 2];
+
+  ctx.lineCap = ctx.lineJoin = "round";
+  const ink = "#1d2433", lw = Math.min(7 * dpr, Math.max(2 * dpr, (y1 - y0) * cam.sc * 0.035));
+  const segs = S.view.segs;
+  if (segs) {
+    for (const s of segs) {
+      const pts = sm.slice(s.i0, s.i1 + 1).map(tx);
+      if (s.air) { ctx.setLineDash([4 * dpr, 6 * dpr]); ctx.strokeStyle = "rgba(29,36,51,.28)"; ctx.lineWidth = 1.5 * dpr; }
+      else { ctx.setLineDash([]); ctx.strokeStyle = ink; ctx.lineWidth = lw; }
+      strokeSmooth(ctx, pts);
+    }
+    ctx.setLineDash([]);
+  } else { ctx.strokeStyle = ink; ctx.lineWidth = lw; strokeSmooth(ctx, sm.map(tx)); }
+  if (S.state === "writing") {
+    const [nx, ny] = tx(sm[sm.length - 1]);
+    const g = ctx.createRadialGradient(nx, ny, 0, nx, ny, 18 * dpr);
+    g.addColorStop(0, "rgba(20,160,120,.55)"); g.addColorStop(1, "rgba(20,160,120,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(nx, ny, 18 * dpr, 0, 7); ctx.fill();
+    ctx.fillStyle = "#0f8f6b"; ctx.beginPath(); ctx.arc(nx, ny, 3.2 * dpr, 0, 7); ctx.fill();
+  }
+}
+
+function updateStats() {
+  $("camStat").textContent = S.running
+    ? `${Math.round(S.fps)} fps · hand ${S.hand ? "✓" : "–"} · flow ${S.flowN} pts${S.scale !== 1 ? " · ½ res" : ""}`
+    : "off";
+  $("paperStat").textContent = S.calib ? "calibrating" : (S.calibrated ? "" : "default calibration · ") + S.state;
+}
+
+/* ----------------------------- history ----------------------------- */
+function renderHistory() {
+  const el = $("hist"); el.innerHTML = "";
+  for (const it of S.history) {
+    const row = document.createElement("div"); row.className = "hitem";
+    const shown = it.snapped || it.prediction;
+    row.innerHTML = `<img alt=""><div><div class="pred"></div><div class="meta"></div><input placeholder="What did you actually write?"></div><span class="badge"></span>`;
+    if (it.thumb) row.querySelector("img").src = it.thumb;
+    row.querySelector(".pred").textContent = shown;
+    row.querySelector(".meta").textContent = [it.source === "ai" ? "AI reader" : "built-in reader",
+      it.snapped && it.snapped !== it.prediction ? `raw “${it.prediction}”` : "",
+      Number.isFinite(it.conf) ? `model confidence ${Math.round(100 * Math.exp(it.conf))}%` : ""].filter(Boolean).join(" · ");
+    const inp = row.querySelector("input"), badge = row.querySelector(".badge");
+    inp.value = it.label;
+    const upd = () => {
+      it.label = inp.value;
+      if (!it.label.trim()) { badge.textContent = "unlabeled"; badge.className = "badge"; }
+      else {
+        const c = Core.cer(shown, it.label);
+        badge.textContent = c === 0 ? "exact" : `${Math.round((1 - Math.min(1, c)) * 100)}% chars`;
+        badge.className = "badge " + (c === 0 ? "good" : c > 0.5 ? "bad" : "");
+      }
+      updateAccuracy();
+    };
+    inp.addEventListener("input", upd); upd();
+    el.appendChild(row);
+  }
+  updateAccuracy();
+}
+
+function updateAccuracy() {
+  const lab = S.history.filter(h => h.label.trim());
+  if (!lab.length) { $("accSummary").textContent = S.history.length ? "Type what you actually wrote under each result to score it." : "No samples yet."; return; }
+  const exact = lab.filter(h => Core.cer(h.snapped || h.prediction, h.label) === 0).length;
+  const mc = lab.reduce((a, h) => a + Math.min(1, Core.cer(h.snapped || h.prediction, h.label)), 0) / lab.length;
+  $("accSummary").textContent = `${exact}/${lab.length} exact · ${Math.round((1 - mc) * 100)}% of characters right`;
+}
+
+function exportSession() {
+  const data = {
+    app: "ghostwriter", version: 2, exportedAt: new Date().toISOString(),
+    note: "samples: t(ms), x/y paper coords, px/py fused image coords, ax/ay MediaPipe grip anchor, nf flow points, lm 21 MediaPipe landmarks [x,y,z] normalized",
+    tuning: T, cal: S.cal, items: S.history.map(({ thumb, ...rest }) => rest),
+  };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+  a.download = `ghostwriter-session-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ----------------------------- tuning UI ----------------------------- */
+const TUNE = [
+  ["idleMs", "Pause to finish (ms)", 400, 3000, 50],
+  ["startThr", "Start speed", 0.03, 0.4, 0.01],
+  ["idleThr", "Pause speed", 0.01, 0.2, 0.005],
+  ["driftGain", "Anchor pull", 0, 0.2, 0.005],
+  ["smooth", "Smoothing", 0, 3, 0.1],
+  ["liftDetect", "Hide pen lifts (0/1)", 0, 1, 1],
+  ["liftStraight", "Lift straightness", 0.8, 0.99, 0.01],
+  ["liftSpeedK", "Lift speed factor", 1, 4, 0.05],
+  ["deslant", "Straighten slant (0/1)", 0, 1, 1],
+];
+function buildTuning() {
+  const el = $("tuning");
+  for (const [key, label, min, max, step] of TUNE) {
+    const l = document.createElement("label"); l.textContent = label;
+    const r = Object.assign(document.createElement("input"), { type: "range", min, max, step, value: T[key] });
+    const o = document.createElement("output"); o.textContent = T[key];
+    r.addEventListener("input", () => { T[key] = +r.value; o.textContent = r.value; store.set("tuning2", T); });
+    el.append(l, r, o);
+  }
+  const b = document.createElement("button"); b.textContent = "Reset calibration";
+  b.addEventListener("click", () => { store.set("cal2", null); S.cal = { ...DEFAULT_CAL }; S.calibrated = false; updateStats(); });
+  const b2 = document.createElement("button"); b2.textContent = "Reset tuning";
+  b2.addEventListener("click", () => { store.set("tuning2", {}); location.reload(); });
+  el.append(b, document.createElement("span"), b2);
+}
+
+/* ----------------------------- wiring ----------------------------- */
+function clearAll() {
+  if (S.calib?.busy) return;
+  S.state = "idle"; S.view.samples = []; S.view.segs = null; S.view.cam = null;
+  if (S.calib) { calPrompt(); return; }
+  setReveal(" ", false); setSub(S.running ? "Write a word, then pause." : "Start the camera to begin.");
+}
+
+$("btnStart").onclick = start; $("btnStart2").onclick = start;
+$("camSelect").onchange = e => startCamera(e.target.value).catch(err => setSub("Couldn't switch camera: " + err.message));
+$("btnCalib").onclick = startCalibration;
+$("btnRead").onclick = () => readNow();
+$("btnClear").onclick = clearAll;
+$("btnShow").onclick = () => document.body.classList.toggle("show");
+$("calRestart").onclick = startCalibration;
+$("calCancel").onclick = () => { if (S.calib?.busy) return; endCalibrationUI(); S.state = "idle"; S.view.samples = []; setReveal(" ", false); setSub("Write a word, then pause."); };
+$("chkMirror").checked = store.get("mirror", true); // laptop cameras feel natural mirrored
+$("camInner").classList.toggle("mirror", $("chkMirror").checked);
+$("chkMirror").onchange = e => { $("camInner").classList.toggle("mirror", e.target.checked); store.set("mirror", e.target.checked); };
+$("btnExport").onclick = exportSession;
+$("btnClearHist").onclick = () => { S.history = []; renderHistory(); };
+$("words").value = store.get("words", "");
+$("words").oninput = e => store.set("words", e.target.value);
+$("chkCloud").checked = reader.cloud; $("cloudUrl").value = reader.url;
+$("chkCloud").onchange = e => { reader.cloud = e.target.checked; store.set("reader", reader); };
+$("cloudUrl").oninput = e => { reader.url = e.target.value.trim() || "/api/read"; store.set("reader", reader); };
+
+addEventListener("keydown", e => {
+  if (e.target.closest("input,textarea,select") || e.metaKey || e.ctrlKey) return;
+  const k = e.key.toLowerCase();
+  if (k === " ") { e.preventDefault(); readNow(); }
+  else if (k === "c") clearAll();
+  else if (k === "s") document.body.classList.toggle("show");
+  else if (k === "k") startCalibration();
+  else if (k === "d") $("chkDebug").checked = !$("chkDebug").checked;
+});
+
+window.ghostwriter = { S, T, Core, readNow, readCandidates, renderForOCR, exportSession, toPaper };
+
+buildTuning();
+renderHistory();
+drawPaper();
+updateStats();
+addEventListener("resize", () => drawPaper());
+</script>
+</body>
+</html>
